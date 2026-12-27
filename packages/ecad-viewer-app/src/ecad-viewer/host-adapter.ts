@@ -67,6 +67,15 @@ export type EcadSourceUpdate = {
     sources: EcadBlob[];
 };
 
+/** An ERC or DRC violation, with its items as KiCad's JSON report has them. */
+export type EcadIssueRequest = {
+    context: "SCH" | "PCB";
+    severity: "error" | "warning";
+    items: { uuid: string; x?: number; y?: number }[];
+    /** The sheet to prefer when an item is on more than one. */
+    page?: string;
+};
+
 export type EcadCrossProbeRequest = {
     sourceContext: EcadHostContext;
     targetContext?: EcadHostContext;

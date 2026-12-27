@@ -81,6 +81,7 @@ import {
     normalize_schematic_selection,
     promote_pad_to_net_detail,
     type EcadCrossProbeRequest,
+    type EcadIssueRequest,
     type EcadSemanticSelectionDetail,
     type EcadSourceUpdate,
 } from "./host-adapter";
@@ -115,6 +116,7 @@ import { ecadPerfLog } from "../kicanvas/perf_log";
 
 export type {
     EcadCrossProbeRequest,
+    EcadIssueRequest,
     EcadHostContext,
     EcadSelectionModifiers,
     EcadSelectionOperation,
@@ -2731,6 +2733,88 @@ export class ECadViewer extends KCUIElement implements InputContainer {
                 COMMENT_OVERLAY_CHANNELS[target],
             );
         }
+    }
+
+    /**
+     * Show an ERC or DRC violation: open the sheet or board it is on, draw
+     * its items alone in colour over the dimmed document, and point an arrow
+     * at the place where they meet. It stays until the next one or
+     * clearIssue(). Resolves to false when none of its items can be found.
+     */
+    public async showIssue(request: EcadIssueRequest): Promise<boolean> {
+        const generation = ++this.#issue_generation;
+        await this.ready;
+        if (generation !== this.#issue_generation) return false;
+        this.hideWorldView();
+        const { context, page, severity, items } = request;
+        const other = context === "SCH" ? "PCB" : "SCH";
+        this.#viewer_for_context(other)?.show_issue(null);
+        if (context === "SCH") {
+            const target = this.#schematic_page_with(items, page);
+            if (!target) {
+                this.#viewer_for_context(context)?.show_issue(null);
+                return false;
+            }
+            if (
+                target !== this.#active_schematic_page() ||
+                this.#active_tab !== TabKind.sch
+            )
+                await this.showPage(target.project_path);
+        } else if (this.#active_tab !== TabKind.pcb && this.has_pcb) {
+            await this.#switchToTab(TabKind.pcb);
+        }
+        if (generation !== this.#issue_generation) return false;
+        const viewer = this.#viewer_for_context(context);
+        if (!viewer) return false;
+        await viewer.loaded;
+        if (generation !== this.#issue_generation) return false;
+        const shown = viewer.show_issue({ severity, items });
+        if (shown) this.#emit_camera_change();
+        return shown;
+    }
+
+    public clearIssue(): void {
+        this.#issue_generation++;
+        this.#safe_schematic_viewer()?.show_issue(null);
+        this.#safe_board_viewer()?.show_issue(null);
+    }
+
+    /** Bumped by each violation shown or cleared, so an older one gives up. */
+    #issue_generation = 0;
+
+    /** The sheet with the most of `items`: the open or hinted one on a tie. */
+    #schematic_page_with(items: readonly { uuid: string }[], hint?: string) {
+        const wanted = new Set(items.map((item) => item.uuid));
+        const count = (document: unknown) => {
+            if (!(document instanceof KicadSch)) return 0;
+            const found = new Set<string>();
+            for (const item of document.items()) {
+                const uuid = (item as { uuid?: string }).uuid;
+                if (uuid && wanted.has(uuid)) found.add(uuid);
+            }
+            return found.size;
+        };
+        const pages = [
+            this.#active_schematic_page(),
+            hint ? this.#resolve_schematic_page(hint) : undefined,
+            ...this.#project.pages,
+        ];
+        let best: (typeof pages)[number];
+        let most = 0;
+        const counted = new Map<unknown, number>();
+        for (const page of pages) {
+            if (!page) continue;
+            let found = counted.get(page.document);
+            if (found === undefined) {
+                found = count(page.document);
+                counted.set(page.document, found);
+            }
+            if (found > most) {
+                best = page;
+                most = found;
+            }
+        }
+        return best;
     }
 
     public requestCrossProbe(request: EcadCrossProbeRequest): boolean {

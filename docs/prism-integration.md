@@ -37,10 +37,16 @@ groups:
 | Cross-probe          | `requestCrossProbe`, `crossProbe`, `findLabelInstances`, `focusLabelInstance`                                                                                |
 | Board state          | `getPcbViewState`, `setPcbLayerVisibility`, `setPcbLayerHighlight`, `setPcbTrackHighlight`, `getHighlightedNets`, `focusHighlightedNets`, `getNetStatistics` |
 | Comments             | `setCommentMode`, `setCommentOverlays`, `clearCommentOverlays`                                                                                               |
+| Checks               | `showIssue`, `clearIssue`                                                                                                                                    |
 | Comparison           | `prepareComparison`, `loadDocumentComparison`, `previewDocumentDiff`, `selectDocumentDiff`, `clearDocumentComparison`                                        |
 | Variants             | `getVariants`, `getVariant`, `setVariant`                                                                                                                    |
 | Tools                | `setMeasureMode`, `setMeasureUnits`, `enableInsets`, `setInsetMode`, `insetProvider`, `setInsetPeer`                                                         |
 | Layout               | `setActive`, `resize`, `setViewportInsets`                                                                                                                   |
+
+`showIssue` takes one ERC or DRC violation with its items as KiCad's JSON report
+names them. It opens the sheet or board they are on, draws those items alone in
+colour over the dimmed document, and points an arrow at the place where they
+meet, or at the narrowest gap between them. `clearIssue` takes it off.
 
 The comparison contract (what Prism sends, how diffs are drawn) is written up in
 [DOCUMENT_DIFF_REVIEW_ARCHITECTURE.md](DOCUMENT_DIFF_REVIEW_ARCHITECTURE.md).

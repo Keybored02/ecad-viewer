@@ -49,9 +49,10 @@ export type MarkerPrimitive = OverlayPrimitiveBase & {
     /**
      * Visual glyph used to render the marker. Defaults to "circle" for
      * backward compatibility. "comment" paints a translucent sticky-note
-     * icon (no text/ID drawn) suitable for comment/annotation pins.
+     * icon (no text/ID drawn) suitable for comment/annotation pins. "arrow"
+     * points at the anchor from the top right, `radius` long.
      */
-    glyph?: "circle" | "comment";
+    glyph?: "circle" | "comment" | "arrow";
 };
 export type BBoxPrimitive = OverlayPrimitiveBase & {
     kind: "bbox";
@@ -274,6 +275,8 @@ export class OverlaySceneManager {
                     primitive,
                     opacity,
                 );
+            } else if (primitive.glyph === "arrow") {
+                this.#paint_arrow_glyph(anchor.point, radius, fill, stroke);
             } else {
                 this.renderer.circle(anchor.point, radius, fill);
             }
@@ -501,6 +504,29 @@ export class OverlaySceneManager {
                 ),
             );
         }
+    }
+
+    /** An arrow whose tip is at `tip`, edged so it reads on any colour. */
+    #paint_arrow_glyph(tip: Vec2, length: number, fill: Color, edge: Color) {
+        // Along the arrow from its tip, and to its side.
+        const at = (along: number, side: number) =>
+            new Vec2(
+                tip.x + (along + side) * length * Math.SQRT1_2,
+                tip.y + (side - along) * length * Math.SQRT1_2,
+            );
+        const points = [
+            at(0, 0),
+            at(0.5, 0.26),
+            at(0.44, 0.09),
+            at(1, 0.09),
+            at(1, -0.09),
+            at(0.44, -0.09),
+            at(0.5, -0.26),
+        ];
+        this.renderer.line(
+            new Polyline([...points, points[0]!], length * 0.09, edge),
+        );
+        this.renderer.polygon(new Polygon(points, fill));
     }
 
     #grid_key(point: Vec2) {

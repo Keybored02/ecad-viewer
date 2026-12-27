@@ -34,6 +34,19 @@ import {
     type OverlayHit,
     type ResolvedOverlayAnchor,
 } from "./overlay-scene";
+import {
+    ISSUE_ARROW_CHANNEL,
+    ISSUE_CHANNEL,
+    ISSUE_DIM,
+    issue_arrow_scene,
+    issue_frame,
+    issue_scene,
+    issue_spot,
+    type Issue,
+    type IssueItem,
+    type IssueRef,
+    type IssueSpot,
+} from "./issue-marker";
 import { ViewLayerSet } from "./view-layers";
 import { Viewport } from "./viewport";
 
@@ -634,6 +647,53 @@ export abstract class Viewer extends EventTarget {
      */
     public content_dim: number | null = null;
 
+    #issue: Issue | null = null;
+    #issue_spot: IssueSpot | null = null;
+    /** Off while a view without the violation's marker borrows this scene. */
+    public issue_dims = true;
+
+    /** The items of a violation that are in the open document. */
+    protected issue_items(_refs: readonly IssueRef[]): IssueItem[] {
+        return [];
+    }
+
+    /** Around a violation, how much to keep in view, in mm. */
+    protected get issue_margin(): number {
+        return 3;
+    }
+
+    /**
+     * Mark a violation: its items alone in colour, and an arrow at the place.
+     * Stays until replaced or cleared (null), also over a repaint. False when
+     * none of its items are in the open document.
+     */
+    public show_issue(issue: Issue | null, frame = true): boolean {
+        this.#issue = issue;
+        const items = issue && this.layers ? this.issue_items(issue.items) : [];
+        const spot = issue_spot(items);
+        this.#issue_spot = spot;
+        if (!issue || !spot) {
+            this.clear_overlay_scene(ISSUE_CHANNEL);
+            this.clear_overlay_scene(ISSUE_ARROW_CHANNEL);
+            this.draw();
+            return false;
+        }
+        if (frame && this.viewport) {
+            this.viewport.camera.bbox = issue_frame(
+                items,
+                spot,
+                this.issue_margin,
+            );
+        }
+        const context = this.type === ViewerType.SCHEMATIC ? "SCH" : "PCB";
+        this.set_overlay_scene(issue_scene(context, items));
+        this.set_overlay_scene(
+            issue_arrow_scene(context, issue.severity, spot),
+        );
+        this.draw();
+        return true;
+    }
+
     public set_overlay_scene(
         scene: EcadOverlayScene,
         draw = true,
@@ -738,6 +798,8 @@ export abstract class Viewer extends EventTarget {
 
     protected resolve_loaded(value: boolean) {
         if (value) {
+            // Another document: the violation may not be in it.
+            if (this.#issue) this.show_issue(this.#issue, false);
             this.loaded.open();
             this.dispatchEvent(new KiCanvasLoadEvent());
         }
@@ -844,6 +906,13 @@ export abstract class Viewer extends EventTarget {
                 ) {
                     // Schematic layers leave opacity unset.
                     alpha = Math.min(alpha ?? 1, this.content_dim);
+                }
+                if (
+                    this.#issue_spot &&
+                    this.issue_dims &&
+                    this.layers.is_content_layer(layer)
+                ) {
+                    alpha = (alpha ?? 1) * ISSUE_DIM;
                 }
 
                 renderer.blend = !(alpha >= 0.999);
