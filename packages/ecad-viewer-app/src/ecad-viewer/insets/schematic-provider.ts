@@ -215,10 +215,12 @@ export class SchematicInsetProvider implements InsetProvider {
                 scene.used = ++this.#clock;
                 const dim = scene.viewer.content_dim;
                 scene.viewer.content_dim = null;
+                scene.viewer.issue_dims = false;
                 try {
                     render_schematic_into(scene.viewer, ctx, matrix, dpr);
                 } finally {
                     scene.viewer.content_dim = dim;
+                    scene.viewer.issue_dims = true;
                 }
             },
             release: () => {

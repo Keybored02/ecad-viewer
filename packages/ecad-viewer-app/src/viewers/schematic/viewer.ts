@@ -4,6 +4,8 @@
     Full text available at: https://opensource.org/licenses/MIT
 */
 
+import type { IssueItem, IssueRef } from "../base/issue-marker";
+import { schematic_issue_items } from "./issue-items";
 import { HighlightMotion } from "./highlight-motion";
 import {
     LOCAL_TRACE_CHANNEL,
@@ -502,6 +504,30 @@ export class SchematicViewer extends DocumentViewer<
             if (traced.settled) this.#traced_name = null;
         }
         return lit.settled && traced.settled;
+    }
+
+    protected override get issue_margin(): number {
+        return 14;
+    }
+
+    protected override issue_items(refs: readonly IssueRef[]): IssueItem[] {
+        if (!this.document) return [];
+        // The pins are of the sheet's instance: read them again.
+        this.#pins_by_uuid = null;
+        return schematic_issue_items(
+            this.document,
+            {
+                pin_stem: (uuid) => this.#pin_stem(uuid),
+                bounds: (uuid) =>
+                    this.symbol_bounds(uuid) ??
+                    this.schematic_renderer.get_item_bbox(uuid),
+                pin_ends: () =>
+                    [
+                        ...(this.#pins_by_uuid ?? this.#index_pins()).values(),
+                    ].map((pin) => pin_stem(pin)[1]),
+            },
+            refs,
+        );
     }
 
     /** The line of the pin `uuid` on this sheet, if it is one. */

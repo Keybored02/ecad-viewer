@@ -31,6 +31,8 @@ import type {
     EcadOverlayAnchor,
     ResolvedOverlayAnchor,
 } from "../base/overlay-scene";
+import type { IssueItem, IssueRef } from "../base/issue-marker";
+import { board_issue_items, index_board } from "./issue-items";
 import { custom_layer_names, LayerNames, LayerSet, ViewLayer } from "./layers";
 import type { SnapItem } from "./measure";
 import { NetLabelLayers, type LabelCamera } from "./net-label-layers";
@@ -1060,6 +1062,25 @@ export class BoardViewer extends DocumentViewer<
     override async load(src: board_items.KicadPCB) {
         this.#pick_index = this.prepare(src);
         await super.load(src);
+    }
+
+    #issue_index: {
+        board: board_items.KicadPCB;
+        items: ReturnType<typeof index_board>;
+    } | null = null;
+
+    protected override issue_items(refs: readonly IssueRef[]): IssueItem[] {
+        const board = this.board;
+        if (!board) return [];
+        if (this.#issue_index?.board !== board)
+            this.#issue_index = { board, items: index_board(board) };
+        return board_issue_items(
+            board,
+            this.#issue_index.items,
+            refs,
+            this.layers as LayerSet,
+            this.theme,
+        );
     }
 
     protected override resolve_overlay_anchor(

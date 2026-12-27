@@ -49,9 +49,10 @@ export type MarkerPrimitive = OverlayPrimitiveBase & {
     /**
      * Visual glyph used to render the marker. Defaults to "circle" for
      * backward compatibility. "comment" paints a translucent sticky-note
-     * icon (no text/ID drawn) suitable for comment/annotation pins.
+     * icon (no text/ID drawn) suitable for comment/annotation pins. "arrow"
+     * points at the anchor from the top right, `radius` long.
      */
-    glyph?: "circle" | "comment";
+    glyph?: "circle" | "comment" | "arrow";
 };
 export type BBoxPrimitive = OverlayPrimitiveBase & {
     kind: "bbox";
@@ -127,6 +128,21 @@ export function fit_adaptive_stroke_width(
     if (ratio <= 1) return 5;
     if (ratio >= 3) return base_width;
     return 5 - ((ratio - 1) / 2) * (5 - base_width);
+}
+
+/** The outline of a straight stroke with round ends. */
+function rounded_stroke(from: Vec2, to: Vec2, width: number): Vec2[] {
+    const angle = Math.atan2(to.y - from.y, to.x - from.x);
+    const steps = 12;
+    const end = (center: Vec2, start: number) =>
+        Array.from({ length: steps + 1 }, (_, i) => {
+            const a = start + (Math.PI * i) / steps;
+            return new Vec2(
+                center.x + (width / 2) * Math.cos(a),
+                center.y + (width / 2) * Math.sin(a),
+            );
+        });
+    return [...end(to, angle - Math.PI / 2), ...end(from, angle + Math.PI / 2)];
 }
 
 export class OverlaySceneManager {
@@ -274,6 +290,8 @@ export class OverlaySceneManager {
                     primitive,
                     opacity,
                 );
+            } else if (primitive.glyph === "arrow") {
+                this.#paint_arrow_glyph(anchor.point, radius, fill, stroke);
             } else {
                 this.renderer.circle(anchor.point, radius, fill);
             }
@@ -499,6 +517,32 @@ export class OverlaySceneManager {
                     line_width * 0.8,
                     stroke,
                 ),
+            );
+        }
+    }
+
+    /**
+     * An arrow whose tip is at `tip`, drawn as the interface draws its icons:
+     * a shaft and an open head, one stroke with round ends, edged so it reads
+     * on any colour.
+     */
+    #paint_arrow_glyph(tip: Vec2, length: number, fill: Color, edge: Color) {
+        const width = length * 0.13;
+        // The stroke is round: its centre is half of its width from the tip.
+        const inset = (width / 2) * Math.SQRT1_2;
+        const at = (right: number, up: number) =>
+            new Vec2(
+                tip.x + inset + right * length,
+                tip.y - inset - up * length,
+            );
+        const corner = at(0, 0);
+        for (const end of [at(0, 0.44), at(0.44, 0), at(0.68, 0.68)]) {
+            this.renderer.line(
+                new Polyline([corner, end], width + length * 0.09, edge),
+            );
+            // A layer paints its polygons over its lines.
+            this.renderer.polygon(
+                new Polygon(rounded_stroke(corner, end, width), fill),
             );
         }
     }
