@@ -130,6 +130,21 @@ export function fit_adaptive_stroke_width(
     return 5 - ((ratio - 1) / 2) * (5 - base_width);
 }
 
+/** The outline of a straight stroke with round ends. */
+function rounded_stroke(from: Vec2, to: Vec2, width: number): Vec2[] {
+    const angle = Math.atan2(to.y - from.y, to.x - from.x);
+    const steps = 12;
+    const end = (center: Vec2, start: number) =>
+        Array.from({ length: steps + 1 }, (_, i) => {
+            const a = start + (Math.PI * i) / steps;
+            return new Vec2(
+                center.x + (width / 2) * Math.cos(a),
+                center.y + (width / 2) * Math.sin(a),
+            );
+        });
+    return [...end(to, angle - Math.PI / 2), ...end(from, angle + Math.PI / 2)];
+}
+
 export class OverlaySceneManager {
     #scenes = new Map<string, { signature: string; scene: EcadOverlayScene }>();
     #compiled = new Map<string, CompiledPrimitive[]>();
@@ -506,27 +521,30 @@ export class OverlaySceneManager {
         }
     }
 
-    /** An arrow whose tip is at `tip`, edged so it reads on any colour. */
+    /**
+     * An arrow whose tip is at `tip`, drawn as the interface draws its icons:
+     * a shaft and an open head, one stroke with round ends, edged so it reads
+     * on any colour.
+     */
     #paint_arrow_glyph(tip: Vec2, length: number, fill: Color, edge: Color) {
-        // Along the arrow from its tip, and to its side.
-        const at = (along: number, side: number) =>
+        const width = length * 0.13;
+        // The stroke is round: its centre is half of its width from the tip.
+        const inset = (width / 2) * Math.SQRT1_2;
+        const at = (right: number, up: number) =>
             new Vec2(
-                tip.x + (along + side) * length * Math.SQRT1_2,
-                tip.y + (side - along) * length * Math.SQRT1_2,
+                tip.x + inset + right * length,
+                tip.y - inset - up * length,
             );
-        const points = [
-            at(0, 0),
-            at(0.5, 0.26),
-            at(0.44, 0.09),
-            at(1, 0.09),
-            at(1, -0.09),
-            at(0.44, -0.09),
-            at(0.5, -0.26),
-        ];
-        this.renderer.line(
-            new Polyline([...points, points[0]!], length * 0.09, edge),
-        );
-        this.renderer.polygon(new Polygon(points, fill));
+        const corner = at(0, 0);
+        for (const end of [at(0, 0.44), at(0.44, 0), at(0.68, 0.68)]) {
+            this.renderer.line(
+                new Polyline([corner, end], width + length * 0.09, edge),
+            );
+            // A layer paints its polygons over its lines.
+            this.renderer.polygon(
+                new Polygon(rounded_stroke(corner, end, width), fill),
+            );
+        }
     }
 
     #grid_key(point: Vec2) {
